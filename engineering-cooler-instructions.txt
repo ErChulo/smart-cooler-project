@@ -1,0 +1,10 @@
+https://github.com/ErChulo/smart-cooler-project
+
+Here is your file: smart cooler handoff prompt txt
+This text file contains the complete engineering handoff prompt ready to paste into a new session once you receive the store owner's measurements, including:
+• Project Purpose & Engineering Intention: Full architectural rationale for the multi-zone VL53L5CX Time-of-Flight array, TCA9548A I2C multiplexing, and 3D direction-cosine slope math.
+• Site Measurement Fill-In Template: Structured placeholders for N, M, D_door, d_rear, W_lane, D_empty, α, d_can, divider type, and restocking direction.
+• Bench-Calibration Checklist: Step-by-step single-shelf verification procedure for sensor orientation, empty baseline distance, divider cross-talk filtering, and cold-soak testing.
+• All Three Baseline Code Artifacts: Complete, copy-pasteable source code for the parametric OpenSCAD shelf bar, ESP32-S3 C++ telemetry firmware, and Python FastAPI live planogram dashboard.
+Once you have the store owner's measurements, paste the contents of smart_cooler_handoff_prompt.txt (with the site values filled in) into a new chat—or right back here—to generate the finalized BOM, OpenSCAD STL script, firmware, and dashboard for your exact cooler.
+

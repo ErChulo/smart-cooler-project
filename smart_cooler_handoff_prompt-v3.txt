@@ -1,0 +1,905 @@
+# SYSTEM & ROLE CONTEXT
+You are acting as a senior embedded systems, mechanical, and IoT solutions engineer. We are designing and building a commercial-grade, retrofit smart inventory tracking prototype for a refrigerated beverage cooler equipped with inclined, gravity-fed beverage glides (where cans/bottles stand upright and slide forward toward the front stop lip).
+
+# PROJECT PURPOSE & ENGINEERING INTENTION
+The purpose of this project is to deliver a low-cost, zero-moving-parts, high-reliability **real-time inventory control system** for a retail beverage cooler that tracks live stock per individual glide lane—including while the cooler door is open—without interfering with daily restocking workflows, cold-air circulation, or high-humidity refrigeration cycles (33°F–38°F / 1°C–3°C).
+
+My engineering intention is to:
+1. **Enable True Real-Time Inventory Control:** Continuously sweep all shelves in sub-second cycles (~500–600 ms when the door is open, ~5 s when closed) with a **2-frame hand-reach debounce filter** so transient customer hand reach-ins are ignored while every actual pickup (`-1`) or restock (`+N`) updates live per lane.
+2. **Eliminate Mechanical Failure Points:** Avoid load-cell thermal drift, motorized gantries (which suffer from condensation/icing on rails, cable fatigue in the cold, slow multi-second sweep times, and single-point mechanical failure), and spring-reel encoders by using rear-mounted optical Time-of-Flight (ToF) sensors.
+3. **Minimize Hardware BOM Cost per Tracked Lane:** Exploit the 45° × 45° (8×8 zone) field of view of STMicroelectronics **VL53L5CX** (or **VL53L8CX**) multi-zone ToF sensors—allowing a single sensor mounted behind a shelf to cover multiple adjacent lanes simultaneously when rear clearance (`d_rear`) permits.
+4. **Protect Electronics from Condensation:** Keep high-power Wi-Fi radios and power supplies outside the cold enclosure, shield internal TCA9548A I2C multiplexers in snap-lid enclosures, and apply silicone conformal coating to internal PCBs.
+5. **Adapt All Code & CAD Artifacts Strictly to Site Measurements:** Use the validated baseline artifacts below and customize every geometry constant, sensor spacing, and dashboard dimension to the physical site measurements provided.
+
+# COMMERCIAL BENCHMARK COMPARISONS (MARKET CONTEXT)
+When discussing ROI, architecture trade-offs, or store-owner value, benchmark our retrofit solution against existing commercial smart cooler systems:
+- **Digit7 DigitCooler Retrofit (Computer Vision AI Cameras + Smart Lock):** Installs internal cameras and an electronic door lock onto existing coolers. Tracks real-time inventory and customer pickups via AI vision, but requires cloud/AI SaaS subscriptions and locked-door authentication.
+- **Vision Group iVending / Clobotics (Edge Vision Cameras):** Uses cabinet-level cameras to watch product removals/returns and syncs stock alerts to a cloud dashboard. Works across mixed packaging without lane modifications, but struggles when deep rear cans are visually occluded by front cans.
+- **Scallix AI Smart Coolers / Shekel Scales (Shelf Weight Sensors / Load Cells):** Tracks real-time inventory by measuring weight changes per shelf zone. Accurate for stable SKU weights, but typically sold as full replacement coolers rather than low-cost drop-in glide retrofits.
+- **Vision IOT (Aisle Cameras + Shelf Stock Sensors):** Uses external aisle cameras and shelf sensors to detect out-of-stock spaces and planogram compliance, geared toward larger retail chains and CPG brands.
+- **Our Prototype Advantage:** Commercial vision and load-cell systems typically cost **$1,500–$4,000+ per cooler** plus ongoing monthly SaaS fees and often require locking the customer door. Our VL53L5CX ToF architecture delivers **exact, non-contact, lane-by-lane depth counts (`0` to `Max`, including automatic empty-glide detection)** on an unlocked store cooler for a one-time prototype hardware cost of roughly **$300–$450** with zero recurring fees.
+
+# VALIDATED HARDWARE & MATH ARCHITECTURE
+- **Sensing:** STMicroelectronics VL53L5CX (or VL53L8CX) 8×8 multi-zone ToF breakouts mounted at mid-can height behind the glides, tilted downward at the exact shelf incline angle (`α`) so the optical axis runs parallel to the glide surface.
+- **Rear-Clearance Lane Coverage (`C_lanes`):** At distance `d_rear` (mm), usable horizontal span is `W_usable = 2 * d_rear * tan(22.5°) * 0.85 ≈ 0.704 * d_rear`. Thus, one sensor covers `C_lanes = clamp(floor((0.704 * d_rear) / W_lane), 1, 3)` adjacent lanes, requiring `S_row = ceil(M / C_lanes)` sensors per shelf and `S_total = N * S_row` total sensors.
+- **Bus Multiplexing:** TCA9548A 8-channel I2C multiplexers (`0x70`–`0x77`, up to 8 per bus = 64 sensors per ESP32-S3) to avoid `0x29` address collisions. Total muxes `K_mux = ceil(S_total / 8)` and microcontrollers `K_mcu = ceil(S_total / 64)`.
+- **Core Projection Math:**
+  - Pre-computes 3D direction-cosine correction (`D_slope = R / sqrt(1 + tan²(φ_x) + tan²(φ_y))`) for the middle vertical rows (`zr = 3, 4`) so outer rays don't overestimate slope distance.
+  - Dynamically maps each zone to a physical lane using lateral X-offset (`X = D_slope * tan(φ_x)`), rejecting rays within a guard band (`LANE_MARGIN_MM`) of plastic lane dividers.
+  - Computes integer unit count per lane via `round((D_empty - D_min) / d_can)` (returning `0` when the beam reaches the front stop lip at `D_empty`), applies a 2-frame hand-reach debounce filter, and publishes an `N × M` JSON matrix + live per-lane deltas + low-stock/empty alerts over MQTT and/or HTTP REST POST.
+
+# SITE MEASUREMENTS FROM STORE OWNER (FILL IN BEFORE SENDING)
+- **Cooler Dimensions:**
+  - `N` (Number of shelves / rows): [INSERT VALUE]
+  - `M` (Number of lanes / columns per shelf): [INSERT VALUE]
+  - `D_door` (Number of cooler doors): [INSERT VALUE]
+  - `d_rear` (Unobstructed rear clearance behind glides, in mm): [INSERT VALUE]
+  - `W_lane` (Center-to-center lane width, in mm): [INSERT VALUE]
+  - `D_empty` (Slope distance from sensor face to front stop lip when empty, in mm): [INSERT VALUE]
+  - `α` (Shelf downward incline angle, in degrees): [INSERT VALUE]
+- **Product & Operational Details:**
+  - `d_can` (Container diameter in mm — e.g., 66.0 mm for 12 oz standard cans, or list mixed lanes): [INSERT VALUE]
+  - Container height (mm) & target optical mounting height `H_s` (~half container height, in mm): [INSERT VALUE]
+  - Divider material/color (clear, black, white plastic, or wire): [INSERT VALUE]
+  - Restocking method (front-loaded through customer door vs. rear-loaded walk-in cold vault): [INSERT VALUE]
+  - Chosen VL53L5CX / VL53L8CX breakout board brand & PCB dimensions (e.g., SparkFun Qwiic 25.4×25.4 mm, Adafruit 25.5×17.7 mm, Pololu): [INSERT VALUE]
+  - Cable routing & Wi-Fi notes: [INSERT VALUE]
+
+# BENCH-CALIBRATION CHECKLIST (SINGLE-SHELF VALIDATION BEFORE FULL BUILD)
+Before printing and wiring all `N` rows, follow this bench verification protocol on **Row 1**:
+1. **Verify Left/Right Sensor Orientation (`TAN_PHI_X`):** Place 1 can in the leftmost column (`Col 0`) with adjacent lanes empty. If the firmware reports the can in `Col 2` instead of `Col 0`, invert the horizontal angle sign `(3.5f - c)` in `initTrigTables()`.
+2. **Lock in `D_EMPTY_MM`:** Empty all lanes on Row 1 and log the raw `dSlope` values hitting the front stop lip. Set `D_EMPTY_MM` to the measured average minus a 5 mm safety margin so empty lanes reliably read `0` (`EMPTY`) without flickering to `1`.
+3. **Divider Cross-Talk Check (`LANE_MARGIN_MM`):** Load a checkerboard pattern (`[Full, Empty, Full, Empty...]`) across Row 1. If clear or glossy plastic dividers trigger false short readings in empty lanes, increase `LANE_MARGIN_MM` (e.g., from `8.0 mm` to `12.0 mm`) or increase `tof.setSharpenerPercent(20)` up to `35`.
+4. **Hand-Reach Debounce Check:** Reach a hand across an open lane for ~0.5 seconds without removing a can; verify `DEBOUNCE_FRAMES = 2` suppresses false `-1` alerts while genuine pickups register within ~1.2 seconds.
+5. **LED Glare & Cold-Soak Test:** Run the test shelf inside the cooler with interior LED lights on and door closed for 2 hours to confirm zero condensation fogging on the sensor glass and stable `target_status` (`5` or `9`) readings.
+
+---
+
+# BASELINE CODE ARTIFACTS TO ADAPT
+
+## Artifact 1: Parametric OpenSCAD Multi-Sensor Shelf Bar (`vl53l5cx_row_bar.scad`)
+*(Currently configured for 3 sensors spaced at `2 * lane_width_mm` for a 7-column shelf; adapt `sensor_x_offsets`, `pcb_width/height`, `hole_spacing_x/y`, `shelf_incline_deg`, and add a rear-loading hinge if restocked from behind.)*
+
+```openscad
+part_mode           = "full"; // [full, left, right]
+lane_width_mm       = 75.0;   // Must match LANE_WIDTH_MM in firmware (mm)
+shelf_incline_deg   = 8.0;    // Downward tilt angle alpha (deg)
+optical_center_h    = 60.0;   // Height of sensor lens above base foot (mm)
+
+pcb_width           = 25.6;   // PCB width + 0.2mm tolerance (mm)
+pcb_height          = 25.6;   // PCB height + 0.2mm tolerance (mm)
+pcb_thickness       = 1.6;
+hole_spacing_x      = 20.32;  // 0.8" = 20.32mm
+hole_spacing_y      = 20.32;
+screw_hole_dia      = 2.2;    // Pilot hole for M2.5 screws
+
+wall_thickness      = 2.6;
+rail_height         = 14.0;
+base_depth          = 24.0;
+cable_slot_w        = 12.0;
+cable_slot_h        = 10.0;
+dovetail_tol        = 0.20;
+
+$fn = 48;
+sensor_x_offsets = [-2 * lane_width_mm, 0, 2 * lane_width_mm];
+
+module sensor_tower(x_pos) {
+    cradle_w = pcb_width + wall_thickness * 2;
+    cradle_h = pcb_height + wall_thickness * 2;
+    cradle_d = pcb_thickness + 4.5;
+
+    translate([x_pos, 0, 0]) {
+        difference() {
+            union() {
+                translate([-(cradle_w + 8)/2, 0, 0])
+                    cube([cradle_w + 8, base_depth, wall_thickness + 1.5]);
+                translate([-cradle_w/2, 0, 0])
+                    cube([cradle_w, wall_thickness + 2.0, optical_center_h]);
+                for (side = [-1, 1]) {
+                    translate([side * (cradle_w/2 - wall_thickness), 0, wall_thickness])
+                        hull() {
+                            cube([wall_thickness, base_depth * 0.8, 1]);
+                            cube([wall_thickness, wall_thickness + 2.0, optical_center_h * 0.75]);
+                        }
+                }
+                translate([0, wall_thickness + 2.0, optical_center_h])
+                    rotate([-shelf_incline_deg, 0, 0])
+                        translate([-cradle_w/2, 0, -cradle_h/2])
+                            cube([cradle_w, cradle_d, cradle_h]);
+            }
+            translate([0, wall_thickness + 2.0, optical_center_h])
+                rotate([-shelf_incline_deg, 0, 0]) {
+                    translate([-pcb_width/2, cradle_d - pcb_thickness, -pcb_height/2])
+                        cube([pcb_width, pcb_thickness + 1.0, pcb_height]);
+                    translate([-cable_slot_w/2, -2.0, -cable_slot_h/2])
+                        cube([cable_slot_w, cradle_d - pcb_thickness + 2.5, cable_slot_h]);
+                    translate([-cable_slot_w/2, -4.0, -optical_center_h])
+                        cube([cable_slot_w, 6.0, optical_center_h]);
+                    for (dx = [-hole_spacing_x/2, hole_spacing_x/2]) {
+                        for (dz = [-hole_spacing_y/2, hole_spacing_y/2]) {
+                            translate([dx, -1.0, dz])
+                                rotate([-90, 0, 0])
+                                    cylinder(d = screw_hole_dia, h = cradle_d + 2.0);
+                        }
+                    }
+                }
+            for (x_off = [-(cradle_w + 8)/2 + 3.5, (cradle_w + 8)/2 - 3.5]) {
+                translate([x_off - 1.5, base_depth * 0.4, -1])
+                    cube([3.0, 5.5, 10.0]);
+            }
+        }
+    }
+}
+
+module horizontal_spine() {
+    cradle_w = pcb_width + wall_thickness * 2;
+    total_span = (4 * lane_width_mm) + cradle_w;
+    spine_depth = wall_thickness + 3.0;
+
+    difference() {
+        union() {
+            translate([-total_span/2, 0, 0])
+                cube([total_span, spine_depth, rail_height]);
+            for (x_clip = [-lane_width_mm, lane_width_mm]) {
+                translate([x_clip - 5, -4.5, 2])
+                    difference() {
+                        cube([10, 5.0, rail_height - 2]);
+                        translate([2, -1, 2])
+                            cube([6, 4.5, rail_height - 6]);
+                    }
+            }
+        }
+        for (x_pos = sensor_x_offsets) {
+            translate([x_pos - cable_slot_w/2, -2.0, -1])
+                cube([cable_slot_w, 4.0, rail_height + 2]);
+        }
+    }
+}
+
+module dovetail_profile(tol = 0) {
+    polygon([
+        [-4.0 - tol, -1.0],
+        [ 4.0 + tol, -1.0],
+        [ 6.0 + tol,  7.0 + tol],
+        [-6.0 - tol,  7.0 + tol]
+    ]);
+}
+
+module full_row_bar() {
+    horizontal_spine();
+    for (x_pos = sensor_x_offsets) {
+        sensor_tower(x_pos);
+    }
+}
+
+split_x = -lane_width_mm;
+
+if (part_mode == "full") {
+    full_row_bar();
+} else if (part_mode == "left") {
+    union() {
+        intersection() {
+            full_row_bar();
+            translate([-500, -50, -10])
+                cube([500 + split_x, 150, 150]);
+        }
+        translate([split_x, 0, 0])
+            rotate([0, 90, 0])
+                linear_extrude(height = 8.0)
+                    translate([-rail_height/2, 0])
+                        dovetail_profile(0);
+    }
+} else if (part_mode == "right") {
+    difference() {
+        intersection() {
+            full_row_bar();
+            translate([split_x, -50, -10])
+                cube([500, 150, 150]);
+        }
+        translate([split_x - 0.1, 0, 0])
+            rotate([0, 90, 0])
+                linear_extrude(height = 8.2 + dovetail_tol)
+                    translate([-rail_height/2, 0])
+                        dovetail_profile(dovetail_tol);
+    }
+}
+```
+
+---
+
+## Artifact 2: Continuous Real-Time ESP32-S3 C++ Firmware (`cooler_inventory_realtime.ino`)
+*(Requires `SparkFun_VL53L5CX_Library`, `PubSubClient`, and `ArduinoJson` v7. Polls continuously at ~600 ms when the door is open and ~5 s when closed, using a 2-frame hand-reach debounce filter and emitting per-lane deltas.)*
+
+```cpp
+#include <Wire.h>
+#include <WiFi.h>
+#include <HTTPClient.h>
+#include <PubSubClient.h>
+#include <ArduinoJson.h>
+#include <SparkFun_VL53L5CX_Library.h>
+#include <math.h>
+
+const char* WIFI_SSID       = "YOUR_WIFI_SSID";
+const char* WIFI_PASSWORD   = "YOUR_WIFI_PASSWORD";
+const bool ENABLE_MQTT      = true;
+const bool ENABLE_HTTP_POST = false;
+
+const char* MQTT_BROKER     = "192.168.1.50";
+const uint16_t MQTT_PORT    = 1883;
+const char* MQTT_USER       = "";
+const char* MQTT_PASS       = "";
+const char* MQTT_TOPIC      = "cooler/proto_01/inventory";
+const char* COOLER_ID       = "cooler_proto_01";
+const char* HTTP_ENDPOINT   = "http://192.168.1.50:8000/api/v1/inventory";
+
+#define SDA_PIN 8
+#define SCL_PIN 9
+#define DOOR_SWITCH_PIN 4       // LOW = door closed, HIGH = door open
+
+const uint8_t NUM_ROWS = 10;
+const uint8_t NUM_COLS = 7;
+const uint8_t SENSORS_PER_ROW = 3;
+
+const float LANE_WIDTH_MM     = 75.0f;
+const float LANE_MARGIN_MM    = 8.0f;
+const float CAN_DIAMETER_MM   = 66.0f;
+const float D_EMPTY_MM        = 628.0f;
+const float MIN_VALID_DIST_MM = 85.0f;
+const uint8_t LOW_STOCK_LIMIT = 2;
+
+// Real-time continuous polling & hand-reach debounce settings
+const uint32_t POLL_INTERVAL_OPEN_MS   = 600;   // Fast live scan while door is open
+const uint32_t POLL_INTERVAL_CLOSED_MS = 5000;  // Background check while door is closed
+const uint8_t DEBOUNCE_FRAMES          = 2;     // Consecutive matching scans required to commit change
+
+const uint8_t NUM_MUXES = 5;
+const uint8_t MUX_ADDRESSES[NUM_MUXES] = {0x70, 0x71, 0x72, 0x73, 0x74};
+
+struct SensorConfig {
+  uint8_t row;
+  uint8_t muxIndex;
+  uint8_t muxChannel;
+  float centerLaneIndex;
+  int8_t minTargetCol;
+  int8_t maxTargetCol;
+  bool online;
+};
+
+SensorConfig sensors[NUM_ROWS * SENSORS_PER_ROW];
+SparkFun_VL53L5CX tof;
+VL53L5CX_ResultsData measurementData;
+WiFiClient espClient;
+PubSubClient mqttClient(espClient);
+
+float COS_FACTOR[64];
+float TAN_PHI_X[64];
+
+int committedInventory[NUM_ROWS][NUM_COLS];
+int candidateInventory[NUM_ROWS][NUM_COLS];
+uint8_t candidateStreak[NUM_ROWS][NUM_COLS];
+int lastDelta[NUM_ROWS][NUM_COLS];
+bool firstBootScan = true;
+uint32_t lastScanMs = 0;
+
+void connectWiFi() {
+  if (WiFi.status() == WL_CONNECTED) return;
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  uint32_t start = millis();
+  while (WiFi.status() != WL_CONNECTED && (millis() - start < 10000)) {
+    delay(250);
+  }
+}
+
+void ensureMQTT() {
+  if (!ENABLE_MQTT || WiFi.status() != WL_CONNECTED || mqttClient.connected()) return;
+  mqttClient.setServer(MQTT_BROKER, MQTT_PORT);
+  mqttClient.setBufferSize(4096);
+  if (strlen(MQTT_USER) > 0) mqttClient.connect(COOLER_ID, MQTT_USER, MQTT_PASS);
+  else mqttClient.connect(COOLER_ID);
+}
+
+void initTrigTables() {
+  const float DEG_TO_RAD_F = 3.14159265f / 180.0f;
+  const float ZONE_PITCH_DEG = 5.625f;
+  for (uint8_t r = 0; r < 8; r++) {
+    float phi_y = (r - 3.5f) * ZONE_PITCH_DEG * DEG_TO_RAD_F;
+    float tan_y = tanf(phi_y);
+    for (uint8_t c = 0; c < 8; c++) {
+      float phi_x = (c - 3.5f) * ZONE_PITCH_DEG * DEG_TO_RAD_F;
+      float tan_x = tanf(phi_x);
+      uint8_t idx = r * 8 + c;
+      TAN_PHI_X[idx] = tan_x;
+      COS_FACTOR[idx] = 1.0f / sqrtf(1.0f + (tan_x * tan_x) + (tan_y * tan_y));
+    }
+  }
+}
+
+void buildSensorMap() {
+  uint8_t sIdx = 0;
+  for (uint8_t row = 0; row < NUM_ROWS; row++) {
+    uint8_t muxIdx = row / 2;
+    uint8_t baseCh = (row % 2) * 3;
+    sensors[sIdx++] = {row, muxIdx, (uint8_t)(baseCh + 0), 1.0f, 0, 1, false};
+    sensors[sIdx++] = {row, muxIdx, (uint8_t)(baseCh + 1), 3.0f, 2, 4, false};
+    sensors[sIdx++] = {row, muxIdx, (uint8_t)(baseCh + 2), 5.0f, 5, 6, false};
+  }
+}
+
+void selectMuxChannel(uint8_t activeMux, uint8_t channel) {
+  for (uint8_t i = 0; i < NUM_MUXES; i++) {
+    Wire.beginTransmission(MUX_ADDRESSES[i]);
+    Wire.write(0x00);
+    Wire.endTransmission();
+  }
+  Wire.beginTransmission(MUX_ADDRESSES[activeMux]);
+  Wire.write(1 << channel);
+  Wire.endTransmission();
+}
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(DOOR_SWITCH_PIN, INPUT_PULLUP);
+  Wire.begin(SDA_PIN, SCL_PIN);
+  Wire.setClock(400000);
+  initTrigTables();
+  buildSensorMap();
+
+  for (uint8_t r = 0; r < NUM_ROWS; r++) {
+    for (uint8_t c = 0; c < NUM_COLS; c++) {
+      committedInventory[r][c] = 0;
+      candidateInventory[r][c] = 0;
+      candidateStreak[r][c] = 0;
+      lastDelta[r][c] = 0;
+    }
+  }
+
+  for (uint8_t i = 0; i < NUM_ROWS * SENSORS_PER_ROW; i++) {
+    selectMuxChannel(sensors[i].muxIndex, sensors[i].muxChannel);
+    if (!tof.begin()) {
+      sensors[i].online = false;
+      continue;
+    }
+    sensors[i].online = true;
+    tof.setResolution(8 * 8);
+    tof.setRangingFrequency(15);
+    tof.setSharpenerPercent(20);
+    tof.startRanging();
+  }
+  connectWiFi();
+  ensureMQTT();
+}
+
+bool scanAndDebounceAllRows() {
+  bool anyCommittedChange = false;
+
+  for (uint8_t row = 0; row < NUM_ROWS; row++) {
+    float minLaneDist[NUM_COLS];
+    for (uint8_t c = 0; c < NUM_COLS; c++) minLaneDist[c] = D_EMPTY_MM;
+
+    for (uint8_t s = 0; s < SENSORS_PER_ROW; s++) {
+      SensorConfig cfg = sensors[row * SENSORS_PER_ROW + s];
+      if (!cfg.online) continue;
+      selectMuxChannel(cfg.muxIndex, cfg.muxChannel);
+
+      uint32_t t0 = millis();
+      while (!tof.isDataReady() && (millis() - t0 < 80)) delay(1);
+      if (!tof.getRangingData(&measurementData)) continue;
+
+      for (uint8_t zr = 3; zr <= 4; zr++) {
+        for (uint8_t zc = 0; zc < 8; zc++) {
+          uint8_t idx = zr * 8 + zc;
+          uint8_t status = measurementData.target_status[idx];
+          if (status != 5 && status != 9) continue;
+
+          float rawR = (float)measurementData.distance_mm[idx];
+          float dSlope = rawR * COS_FACTOR[idx];
+          if (dSlope < MIN_VALID_DIST_MM || dSlope > D_EMPTY_MM) continue;
+
+          float xOffsetMm = dSlope * TAN_PHI_X[idx];
+          float exactCol = cfg.centerLaneIndex + (xOffsetMm / LANE_WIDTH_MM);
+          int8_t mappedCol = (int8_t)roundf(exactCol);
+
+          float distFromLaneCenter = fabsf(exactCol - mappedCol) * LANE_WIDTH_MM;
+          if (distFromLaneCenter > (LANE_WIDTH_MM * 0.5f - LANE_MARGIN_MM)) continue;
+
+          if (mappedCol >= cfg.minTargetCol && mappedCol <= cfg.maxTargetCol) {
+            if (dSlope < minLaneDist[mappedCol]) minLaneDist[mappedCol] = dSlope;
+          }
+        }
+      }
+    }
+
+    // Apply 2-frame debounce filter per lane to reject transient hand blocks
+    for (uint8_t c = 0; c < NUM_COLS; c++) {
+      float occupiedDepth = D_EMPTY_MM - minLaneDist[c];
+      int rawCount = constrain((int)roundf(occupiedDepth / CAN_DIAMETER_MM), 0, 15);
+
+      if (firstBootScan) {
+        committedInventory[row][c] = rawCount;
+        candidateInventory[row][c] = rawCount;
+        candidateStreak[row][c] = 0;
+        lastDelta[row][c] = 0;
+        anyCommittedChange = true;
+      } else if (rawCount == committedInventory[row][c]) {
+        candidateStreak[row][c] = 0;
+      } else {
+        if (rawCount == candidateInventory[row][c]) {
+          candidateStreak[row][c]++;
+        } else {
+          candidateInventory[row][c] = rawCount;
+          candidateStreak[row][c] = 1;
+        }
+
+        if (candidateStreak[row][c] >= DEBOUNCE_FRAMES) {
+          lastDelta[row][c] = rawCount - committedInventory[row][c];
+          committedInventory[row][c] = rawCount;
+          candidateStreak[row][c] = 0;
+          anyCommittedChange = true;
+        }
+      }
+    }
+  }
+
+  firstBootScan = false;
+  return anyCommittedChange;
+}
+
+void publishTelemetry(bool doorOpen) {
+  JsonDocument doc;
+  doc["cooler_id"] = COOLER_ID;
+  doc["door_open"] = doorOpen;
+  doc["uptime_s"]  = millis() / 1000;
+  doc["rssi_dbm"]  = WiFi.RSSI();
+
+  int totalCans = 0;
+  uint8_t onlineSensors = 0;
+  for (uint8_t i = 0; i < NUM_ROWS * SENSORS_PER_ROW; i++) {
+    if (sensors[i].online) onlineSensors++;
+  }
+  doc["sensors_online"] = onlineSensors;
+  doc["sensors_total"]  = NUM_ROWS * SENSORS_PER_ROW;
+
+  JsonArray grid = doc["matrix"].to<JsonArray>();
+  JsonArray deltas = doc["deltas"].to<JsonArray>();
+  JsonArray alerts = doc["low_stock_lanes"].to<JsonArray>();
+
+  for (uint8_t r = 0; r < NUM_ROWS; r++) {
+    JsonArray rowArr = grid.add<JsonArray>();
+    for (uint8_t c = 0; c < NUM_COLS; c++) {
+      int qty = committedInventory[r][c];
+      rowArr.add(qty);
+      totalCans += qty;
+
+      if (lastDelta[r][c] != 0) {
+        JsonObject dObj = deltas.add<JsonObject>();
+        dObj["row"] = r + 1;
+        dObj["col"] = c + 1;
+        dObj["delta"] = lastDelta[r][c];
+        dObj["qty"] = qty;
+        lastDelta[r][c] = 0; // Reset after reporting
+      }
+
+      if (qty <= LOW_STOCK_LIMIT) {
+        JsonObject alert = alerts.add<JsonObject>();
+        alert["row"] = r + 1;
+        alert["col"] = c + 1;
+        alert["qty"] = qty;
+      }
+    }
+  }
+  doc["total_cans"] = totalCans;
+
+  String jsonPayload;
+  serializeJson(doc, jsonPayload);
+
+  connectWiFi();
+  if (WiFi.status() != WL_CONNECTED) return;
+
+  if (ENABLE_MQTT) {
+    ensureMQTT();
+    if (mqttClient.connected()) mqttClient.publish(MQTT_TOPIC, jsonPayload.c_str(), true);
+  }
+  if (ENABLE_HTTP_POST) {
+    HTTPClient http;
+    http.begin(HTTP_ENDPOINT);
+    http.addHeader("Content-Type", "application/json");
+    http.POST(jsonPayload);
+    http.end();
+  }
+}
+
+void loop() {
+  if (ENABLE_MQTT && mqttClient.connected()) mqttClient.loop();
+
+  bool doorOpen = (digitalRead(DOOR_SWITCH_PIN) == HIGH);
+  uint32_t interval = doorOpen ? POLL_INTERVAL_OPEN_MS : POLL_INTERVAL_CLOSED_MS;
+
+  if (millis() - lastScanMs >= interval) {
+    lastScanMs = millis();
+    bool changed = scanAndDebounceAllRows();
+    if (changed) {
+      publishTelemetry(doorOpen);
+    }
+  }
+  delay(10);
+}
+```
+
+---
+
+## Artifact 3: Python FastAPI + Live Planogram Dashboard with Live Delta Badges (`dashboard.py`)
+*(Adapt `NUM_ROWS`, `NUM_COLS`, `MAX_CANS_PER_LANE`, and `sensors_total` to match the exact cooler dimensions. Displays a live `DOOR OPEN / CLOSED` indicator, animated `-1` / `+4` delta badges + lane flashes for 8 seconds on every change, and a live activity ticker.)*
+
+```python
+import asyncio
+import json
+import os
+from datetime import datetime
+from typing import List, Optional
+
+import paho.mqtt.client as mqtt
+import uvicorn
+from fastapi import FastAPI
+from fastapi.responses import HTMLResponse, StreamingResponse
+from pydantic import BaseModel
+
+ENABLE_MQTT_LISTENER = True
+MQTT_BROKER = os.getenv("MQTT_BROKER", "127.0.0.1")
+MQTT_PORT = int(os.getenv("MQTT_PORT", "1883"))
+MQTT_TOPIC = os.getenv("MQTT_TOPIC", "cooler/+/inventory")
+
+NUM_ROWS = 10
+NUM_COLS = 7
+MAX_CANS_PER_LANE = 8
+
+app = FastAPI(title="Smart Cooler Real-Time Planogram")
+
+class LowStockAlert(BaseModel):
+    row: int
+    col: int
+    qty: int
+
+class LaneDelta(BaseModel):
+    row: int
+    col: int
+    delta: int
+    qty: int
+
+class CoolerPayload(BaseModel):
+    cooler_id: str = "cooler_proto_01"
+    door_open: bool = False
+    uptime_s: int = 0
+    rssi_dbm: int = 0
+    sensors_online: int = 30
+    sensors_total: int = 30
+    total_cans: int = 0
+    matrix: List[List[int]]
+    deltas: List[LaneDelta] = []
+    low_stock_lanes: List[LowStockAlert] = []
+    updated_at: Optional[str] = None
+
+latest_state = CoolerPayload(
+    cooler_id="cooler_proto_01 (awaiting scan)",
+    door_open=False,
+    sensors_online=0,
+    sensors_total=30,
+    total_cans=NUM_ROWS * NUM_COLS * 5,
+    matrix=[[5 for _ in range(NUM_COLS)] for _ in range(NUM_ROWS)],
+    updated_at="Waiting for ESP32...",
+)
+
+subscribers: List[asyncio.Queue] = []
+main_loop: Optional[asyncio.AbstractEventLoop] = None
+
+async def broadcast_update(payload: CoolerPayload):
+    global latest_state
+    payload.updated_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    latest_state = payload
+    data_str = payload.model_dump_json()
+    for queue in list(subscribers):
+        await queue.put(data_str)
+
+def on_mqtt_connect(client, userdata, flags, reason_code, properties=None):
+    client.subscribe(MQTT_TOPIC)
+
+def on_mqtt_message(client, userdata, msg):
+    try:
+        raw = json.loads(msg.payload.decode("utf-8"))
+        parsed = CoolerPayload(**raw)
+        if main_loop and main_loop.is_running():
+            asyncio.run_coroutine_threadsafe(broadcast_update(parsed), main_loop)
+    except Exception:
+        pass
+
+@app.on_event("startup")
+async def startup_event():
+    global main_loop
+    main_loop = asyncio.get_running_loop()
+    if ENABLE_MQTT_LISTENER:
+        try:
+            client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+            client.on_connect = on_mqtt_connect
+            client.on_message = on_mqtt_message
+            client.connect_async(MQTT_BROKER, MQTT_PORT, keepalive=60)
+            client.loop_start()
+        except Exception:
+            pass
+
+@app.post("/api/v1/inventory")
+async def receive_inventory(payload: CoolerPayload):
+    await broadcast_update(payload)
+    return {"status": "ok", "total_cans": payload.total_cans}
+
+@app.get("/api/v1/inventory")
+async def get_inventory():
+    return latest_state
+
+@app.get("/api/v1/stream")
+async def stream_inventory():
+    queue: asyncio.Queue = asyncio.Queue()
+    subscribers.append(queue)
+    async def event_generator():
+        try:
+            yield f"data: {latest_state.model_dump_json()}
+
+"
+            while True:
+                data = await queue.get()
+                yield f"data: {data}
+
+"
+        except asyncio.CancelledError:
+            subscribers.remove(queue)
+    return StreamingResponse(event_generator(), media_type="text/event-stream")
+
+@app.get("/", response_class=HTMLResponse)
+async def index():
+    col_headers = "".join([f"<div>COL {c+1}</div>" for c in range(NUM_COLS)])
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Smart Cooler Real-Time Planogram</title>
+  <style>
+    :root {{ --bg:#0f172a; --panel:#1e293b; --border:#334155; --text:#f8fafc; --muted:#94a3b8; --ok:#10b981; --warn:#f59e0b; --empty:#ef4444; --restock:#06b6d4; }}
+    * {{ box-sizing:border-box; font-family:system-ui,-apple-system,sans-serif; }}
+    body {{ margin:0; padding:20px; background:var(--bg); color:var(--text); }}
+    .header,.cooler-frame,.activity-panel {{ max-width:980px; margin:0 auto 16px; padding:16px 20px; background:var(--panel); border:1px solid var(--border); border-radius:12px; }}
+    .header {{ display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; }}
+    .stats {{ display:flex; gap:12px; flex-wrap:wrap; }}
+    .stat {{ background:#0f172a; padding:8px 14px; border-radius:8px; border:1px solid var(--border); }}
+    .stat span {{ display:block; font-size:0.72rem; color:var(--muted); text-transform:uppercase; }}
+    .door-pill {{ display:inline-block; padding:2px 8px; border-radius:999px; font-size:0.72rem; font-weight:700; margin-left:8px; }}
+    .door-open {{ background:#f59e0b; color:#0f172a; }}
+    .door-closed {{ background:#334155; color:#f8fafc; }}
+    .col-headers,.shelf-row {{ display:grid; grid-template-columns:56px repeat({NUM_COLS}, 1fr); gap:8px; margin-bottom:8px; }}
+    .col-headers {{ text-align:center; color:var(--muted); font-size:0.8rem; font-weight:600; }}
+    .row-label {{ display:flex; align-items:center; justify-content:center; background:#0f172a; border-radius:8px; font-weight:700; color:var(--muted); }}
+    .lane {{ position:relative; background:#0f172a; border:1px solid var(--border); border-radius:8px; padding:10px 6px 8px; text-align:center; overflow:hidden; transition:transform 0.2s ease, border-color 0.3s ease; }}
+    .lane.low {{ border-color:var(--warn); }}
+    .lane.empty {{ border-color:var(--empty); background:rgba(239,68,68,0.12); }}
+    @keyframes flashDrop {{ 0% {{ box-shadow:0 0 0 3px rgba(239,68,68,0.9); background:rgba(239,68,68,0.32); transform:scale(1.04); }} 100% {{ box-shadow:none; transform:scale(1); }} }}
+    @keyframes flashRestock {{ 0% {{ box-shadow:0 0 0 3px rgba(6,182,212,0.9); background:rgba(6,182,212,0.32); transform:scale(1.04); }} 100% {{ box-shadow:none; transform:scale(1); }} }}
+    .lane.flash-drop {{ animation:flashDrop 1.4s ease-out; border-color:var(--empty); }}
+    .lane.flash-restock {{ animation:flashRestock 1.4s ease-out; border-color:var(--restock); }}
+    .delta-badge {{ position:absolute; top:4px; right:4px; z-index:2; font-size:0.72rem; font-weight:800; padding:1px 6px; border-radius:999px; box-shadow:0 2px 6px rgba(0,0,0,0.45); }}
+    .delta-badge.neg {{ background:#ef4444; color:#fff; }}
+    .delta-badge.pos {{ background:#06b6d4; color:#082f49; }}
+    .fill-bar {{ position:absolute; bottom:0; left:0; right:0; opacity:0.22; transition:height 0.35s ease; }}
+    .qty {{ position:relative; font-size:1.25rem; font-weight:800; }}
+    .sub {{ position:relative; font-size:0.68rem; color:var(--muted); }}
+    .activity-header {{ display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }}
+    .activity-list {{ list-style:none; padding:0; margin:0; font-size:0.85rem; color:var(--muted); }}
+    .activity-list li {{ padding:4px 0; border-bottom:1px solid rgba(51,65,85,0.5); }}
+    .activity-list li:last-child {{ border-bottom:none; }}
+    .tag-neg {{ color:#f87171; font-weight:700; }}
+    .tag-pos {{ color:#22d3ee; font-weight:700; }}
+    .btn-group {{ display:flex; gap:8px; }}
+    button {{ background:#3b82f6; color:white; border:none; padding:7px 12px; border-radius:8px; font-weight:600; font-size:0.82rem; cursor:pointer; }}
+    button:hover {{ background:#2563eb; }}
+    button.secondary {{ background:#334155; }}
+    button.secondary:hover {{ background:#475569; }}
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <h2 style="margin:0;display:inline;" id="cooler-id">Cooler Planogram</h2>
+      <span id="door-badge" class="door-pill door-closed">DOOR CLOSED</span><br/>
+      <small id="updated-at" style="color:var(--muted);">Connecting...</small>
+    </div>
+    <div class="stats">
+      <div class="stat"><span>Total Cans</span><strong id="total-cans">0</strong></div>
+      <div class="stat"><span>Low / Empty</span><strong id="low-count">0</strong></div>
+      <div class="stat"><span>Sensors</span><strong id="sensors-online">0 / 0</strong></div>
+      <div class="stat"><span>RSSI</span><strong id="rssi">-- dBm</strong></div>
+    </div>
+  </div>
+  <div class="cooler-frame">
+    <div class="col-headers"><div>SHELF</div>{col_headers}</div>
+    <div id="grid"></div>
+  </div>
+  <div class="activity-panel">
+    <div class="activity-header">
+      <strong style="font-size:0.92rem;">Live Inventory Delta Feed</strong>
+      <div class="btn-group">
+        <button onclick="simulatePickup()">Simulate Customer Pickup (-1)</button>
+        <button class="secondary" onclick="simulateRestock()">Simulate Restock (+4)</button>
+      </div>
+    </div>
+    <ul id="activity-list" class="activity-list">
+      <li>Waiting for live lane changes...</li>
+    </ul>
+  </div>
+  <script>
+    const MAX_CANS = {MAX_CANS_PER_LANE};
+    const BADGE_TTL_MS = 8000;
+    let currentMatrix = null;
+    let activeDeltas = {{}};
+    let activityLog = [];
+
+    function logEvent(text) {{
+      const ts = new Date().toLocaleTimeString();
+      activityLog.unshift(`<li><span style="color:#64748b;">[${{ts}}]</span> ${{text}}</li>`);
+      activityLog = activityLog.slice(0, 6);
+      document.getElementById("activity-list").innerHTML = activityLog.join("");
+    }}
+
+    function render(data) {{
+      const now = Date.now();
+      document.getElementById("cooler-id").textContent = data.cooler_id;
+      document.getElementById("updated-at").textContent = "Last scan: " + (data.updated_at || "Just now");
+      document.getElementById("total-cans").textContent = data.total_cans;
+      document.getElementById("sensors-online").textContent = data.sensors_online + " / " + (data.sensors_total || 30);
+      document.getElementById("rssi").textContent = data.rssi_dbm + " dBm";
+
+      const doorEl = document.getElementById("door-badge");
+      if (data.door_open) {{
+        doorEl.textContent = "DOOR OPEN (LIVE POLLING)";
+        doorEl.className = "door-pill door-open";
+      }} else {{
+        doorEl.textContent = "DOOR CLOSED";
+        doorEl.className = "door-pill door-closed";
+      }}
+
+      if (currentMatrix && currentMatrix.length === data.matrix.length) {{
+        data.matrix.forEach((row, rIdx) => {{
+          row.forEach((qty, cIdx) => {{
+            const prev = currentMatrix[rIdx][cIdx];
+            const diff = qty - prev;
+            if (diff !== 0) {{
+              const key = `${{rIdx}}-${{cIdx}}`;
+              activeDeltas[key] = {{ delta: diff, expiresAt: now + BADGE_TTL_MS, fresh: true }};
+              const label = diff > 0
+                ? `<span class="tag-pos">+${{diff}} restocked</span>`
+                : `<span class="tag-neg">${{diff}} taken</span>`;
+              logEvent(`<strong>Row ${{rIdx + 1}}, Col ${{cIdx + 1}}</strong>: ${{label}} (${{qty}} left)`);
+            }}
+          }});
+        }});
+      }}
+      currentMatrix = data.matrix.map(r => [...r]);
+
+      let lowLanes = 0;
+      const grid = document.getElementById("grid");
+      grid.innerHTML = "";
+      data.matrix.forEach((row, rIdx) => {{
+        const rowEl = document.createElement("div");
+        rowEl.className = "shelf-row";
+        rowEl.innerHTML = `<div class="row-label">R${{rIdx + 1}}</div>`;
+        row.forEach((qty, cIdx) => {{
+          if (qty <= 2) lowLanes++;
+          const pct = Math.min(100, Math.round((qty / MAX_CANS) * 100));
+          const color = qty === 0 ? "var(--empty)" : (qty <= 2 ? "var(--warn)" : "var(--ok)");
+
+          const key = `${{rIdx}}-${{cIdx}}`;
+          const dInfo = activeDeltas[key];
+          let badgeHtml = "";
+          let flashClass = "";
+
+          if (dInfo && dInfo.expiresAt > now) {{
+            const sign = dInfo.delta > 0 ? `+${{dInfo.delta}}` : `${{dInfo.delta}}`;
+            const badgeType = dInfo.delta > 0 ? "pos" : "neg";
+            badgeHtml = `<span class="delta-badge ${{badgeType}}">${{sign}}</span>`;
+            if (dInfo.fresh) {{
+              flashClass = dInfo.delta > 0 ? " flash-restock" : " flash-drop";
+              dInfo.fresh = false;
+            }}
+          }} else {{
+            delete activeDeltas[key];
+          }}
+
+          const lane = document.createElement("div");
+          lane.className = "lane" + (qty === 0 ? " empty" : (qty <= 2 ? " low" : "")) + flashClass;
+          lane.innerHTML = `${{badgeHtml}}<div class="fill-bar" style="height:${{pct}}%;background:${{color}};"></div><div class="qty">${{qty}}</div><div class="sub">${{qty === 0 ? "EMPTY" : (qty <= 2 ? "LOW" : "OK")}}</div>`;
+          rowEl.appendChild(lane);
+        }});
+        grid.appendChild(rowEl);
+      }});
+      document.getElementById("low-count").textContent = lowLanes;
+    }}
+
+    setInterval(() => {{
+      if (!currentMatrix) return;
+      const now = Date.now();
+      let hasExpired = false;
+      for (const k in activeDeltas) {{
+        if (activeDeltas[k].expiresAt <= now) {{
+          delete activeDeltas[k];
+          hasExpired = true;
+        }}
+      }}
+      if (hasExpired) {{
+        render({{
+          cooler_id: document.getElementById("cooler-id").textContent,
+          door_open: document.getElementById("door-badge").classList.contains("door-open"),
+          updated_at: document.getElementById("updated-at").textContent.replace("Last scan: ", ""),
+          total_cans: parseInt(document.getElementById("total-cans").textContent || "0"),
+          sensors_online: parseInt(document.getElementById("sensors-online").textContent || "0"),
+          sensors_total: 30,
+          rssi_dbm: parseInt(document.getElementById("rssi").textContent || "0"),
+          matrix: currentMatrix
+        }});
+      }}
+    }}, 1000);
+
+    const evtSource = new EventSource("/api/v1/stream");
+    evtSource.onmessage = (event) => render(JSON.parse(event.data));
+
+    async function postSimulatedMatrix(matrix, label) {{
+      const total_cans = matrix.flat().reduce((a, b) => a + b, 0);
+      await fetch("/api/v1/inventory", {{
+        method: "POST",
+        headers: {{ "Content-Type": "application/json" }},
+        body: JSON.stringify({{
+          cooler_id: label,
+          door_open: true,
+          uptime_s: 240,
+          rssi_dbm: -52,
+          sensors_online: 30,
+          sensors_total: 30,
+          total_cans,
+          matrix
+        }})
+      }});
+    }}
+
+    function simulatePickup() {{
+      if (!currentMatrix) return;
+      const next = currentMatrix.map(r => [...r]);
+      for (let tries = 0; tries < 20; tries++) {{
+        const r = Math.floor(Math.random() * next.length);
+        const c = Math.floor(Math.random() * next[0].length);
+        if (next[r][c] > 0) {{
+          next[r][c] -= 1;
+          postSimulatedMatrix(next, "cooler_proto_01 (live sim)");
+          break;
+        }}
+      }}
+    }}
+
+    function simulateRestock() {{
+      if (!currentMatrix) return;
+      const next = currentMatrix.map(r => [...r]);
+      const r = Math.floor(Math.random() * next.length);
+      const c = Math.floor(Math.random() * next[0].length);
+      next[r][c] = Math.min(MAX_CANS, next[r][c] + 4);
+      postSimulatedMatrix(next, "cooler_proto_01 (live sim)");
+    }}
+  </script>
+</body>
+</html>"""
+
+if __name__ == "__main__":
+    uvicorn.run(app, host="0.0.0.0", port=8000)
+```
+
+---
+
+# IMMEDIATE DELIVERABLES REQUESTED
+Using the exact site measurements filled in above:
+1. **Finalized BOM & Cost Summary:** Calculate exact quantities for sensors (`S_total`), multiplexers (`K_mux`), microcontrollers (`K_mcu`), cables, and filament based on `N`, `M`, and `d_rear`.
+2. **Updated OpenSCAD Script:** Modify Artifact 1 to match our exact `W_lane`, `α`, `C_lanes` sensor spacing, breakout board PCB dimensions, and front- vs. rear-loading hinge/mount requirements.
+3. **Updated ESP32-S3 C++ Firmware:** Modify Artifact 2 with all geometry constants, sensor-to-column mappings, and mux channel assignments updated for this exact `N × M` cooler while keeping continuous real-time polling and 2-frame hand-reach debouncing.
+4. **Updated FastAPI + HTML Planogram Dashboard:** Modify Artifact 3 to render the exact `N × M` grid, lane capacities, live delta badges, and activity feed.
