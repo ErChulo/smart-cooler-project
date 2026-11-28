@@ -1,30 +1,30 @@
-# Generalized Bill of Materials (BOM): N × M Smart Beverage Cooler Inventory System
+# Bill of Materials (BOM): N × M Smart Beverage Cooler Inventory System
 
 Confirm a few details:
 
-1. Cooler Layout & Physical Space
+## Cooler Layout & Physical Space
 
-• Shelf & Lane Count: how many shelves high? how many lanes wide? are all shelves identical in depth and spacing?
+1. Shelf & Lane Count: how many shelves high? how many lanes wide? are all shelves identical in depth and spacing?
 
-• Space Behind the Racks: how much of open, unobstructed air space behind the back edge of every beverage glide so the sensor bars don't block cold air circulation or hit the back wall?
+2. Space Behind the Racks: how much of open, unobstructed air space behind the back edge of every beverage glide so the sensor bars don't block cold air circulation or hit the back wall?
 
-• Shelf Movement: Are the shelves fixed in place once set, or do your staff slide or adjust shelf heights frequently?
+3. Shelf Movement: Are the shelves fixed in place once set, or do your staff slide or adjust shelf heights frequently?
 
-2. Cans, Glides & Restocking Workflow
+## Cans, Glides & Restocking Workflow
 
-• Can Sizes: Will every lane hold standard 12 oz cans (~66 mm wide), or do you mix in slim cans (like Red Bull/Michelob Ultra), 16 oz tallboys, or plastic bottles?
+1. Can Sizes: Will every lane hold standard 12 oz cans (~66 mm wide), or do you mix in slim cans (like Red Bull/Michelob Ultra), 16 oz tallboys, or plastic bottles?
 
-• Glide Type & Angle: Are all lanes gravity-fed angled glides where cans stand upright and slide forward, and are the plastic lane dividers clear, black, or white?
+2. Glide Type & Angle: Are all lanes gravity-fed angled glides where cans stand upright and slide forward, and are the plastic lane dividers clear, black, or white?
 
-• How Staff Restock: Do your employees load new cans from the front door (pushing old cans back), or do you have a rear-loading walk-in cold vault where cases are stocked from behind? (If stocked from the rear, we can design the sensor bars to flip out of the way easily.)
+3. How Staff Restock: Do your employees load new cans from the front door (pushing old cans back), or do you have a rear-loading walk-in cold vault where cases are stocked from behind? (If stocked from the rear, we can design the sensor bars to flip out of the way easily.)
 
-3. Power, Connectivity & Cooler Environment
+## Power, Connectivity & Cooler Environment
 
-• Routing a Cable Out: Is there an existing drain plug, rubber grommet, or access port in the back/bottom of the cooler where we can run one thin low-voltage wire out to the main control box?
+1. Routing a Cable Out: Is there an existing drain plug, rubber grommet, or access port in the back/bottom of the cooler where we can run one thin low-voltage wire out to the main control box?
 
-• Store Wi-Fi: Does your store Wi-Fi reach reliably right up to the outside of this cooler?
+2. Store Wi-Fi: Does your store Wi-Fi reach reliably right up to the outside of this cooler?
 
-• Defrost & Cleaning: Do you ever hose down or steam-clean the inside of this cooler, or is it wiped down by hand?
+3. Defrost & Cleaning: Do you ever hose down or steam-clean the inside of this cooler, or is it wiped down by hand?
 
 Once you confirm these details, we can:
 - Adjust our 3D-printed brackets and software settings if you have mixed can sizes or rear-loading shelves
@@ -64,7 +64,7 @@ Every hardware quantity in this BOM is computed strictly from **five physical me
 
 ---
 
-## 2. Generalized Bill of Materials (BOM)
+## 2. Bill of Materials (BOM)
 
 ### Category A: Core Sensing & Control Electronics
 | Item | Qty Formula | Unit Est. (USD) | Specifications & Verified Supplier Links |
