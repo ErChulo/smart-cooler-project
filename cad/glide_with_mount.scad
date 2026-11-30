@@ -1,0 +1,8 @@
+// Glide with conceptual mounting feet and bar, without sensor boards.
+// Keep glide_sensor_components.scad and dimensions.scad in this folder.
+// Open this file in OpenSCAD and press F5. Not a fabrication model.
+include <glide_sensor_components.scad>
+show_dimensions = true;
+conceptual_glide();
+conceptual_mount_and_bar();
+if (show_dimensions) visual_dimensions();
