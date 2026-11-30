@@ -1,0 +1,54 @@
+@startuml smart_cooler_architecture
+!theme plain
+skinparam componentStyle rectangle
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName Arial
+
+title Smart Cooler Real-Time Inventory Architecture (v4.1 - Inventory Only)\nVortex VA-3GDR-B (3 Doors x 4 Shelves x 7 Lanes = 84 Lanes)
+
+package "Cooler Interior (33°F - 41°F | Condensing Environment)" #F4F8FB {
+
+  package "Door 1 & Door 2 (8 Shelves / 56 Lanes)" #EBF3FA {
+    node "Shelf Bar 1..4 (Door 1)\n4x VL53L5CX per Shelf\n(Conformal Coated)" as D1_BARS
+    node "Shelf Bar 5..8 (Door 2)\n4x VL53L5CX per Shelf\n(Conformal Coated)" as D2_BARS
+    interface "8x JST-JWPF 4-Pin\nWaterproof Quick-Disconnects" as QD_BUS0
+    D1_BARS -down- QD_BUS0
+    D2_BARS -down- QD_BUS0
+  }
+
+  package "Door 3 (4 Shelves / 28 Lanes)" #EBF3FA {
+    node "Shelf Bar 9..12 (Door 3)\n4x VL53L5CX per Shelf\n(Conformal Coated)" as D3_BARS
+    interface "4x JST-JWPF 4-Pin\nWaterproof Quick-Disconnects" as QD_BUS1
+    D3_BARS -down- QD_BUS1
+  }
+
+  rectangle "Splashproof PETG Mux Enclosures (Rear Wall)" #D9E6F2 {
+    component "4x TCA9548A I2C Mux\n(0x70, 0x71, 0x72, 0x73)" as MUX0
+    component "2x TCA9548A I2C Mux\n(0x70, 0x71)" as MUX1
+  }
+
+  QD_BUS0 -down-> MUX0 : Shielded 22/4 Cable
+  QD_BUS1 -down-> MUX1 : Shielded 22/4 Cable
+}
+
+package "Top Shroud / Exterior Electronics Box (Room Temp)" #FFF9EB {
+  component "ESP32-S3-DevKitC-1\n(Dual-Core MCU + Wi-Fi)" as ESP32
+  component "Mean Well 5V 6A\nRegulated Power Supply" as PSU
+  PSU -right-> ESP32 : 5V DC Power
+  PSU -up-> MUX0 : 5V/3.3V Bus Power
+  PSU -up-> MUX1 : 5V/3.3V Bus Power
+}
+
+MUX0 -down-> ESP32 : I2C Bus 0 (GPIO 8 SDA / GPIO 9 SCL @ 400kHz)
+MUX1 -down-> ESP32 : I2C Bus 1 (GPIO 10 SDA / GPIO 11 SCL @ 400kHz)
+
+cloud "Store Local Network / Cloud" #F2F9F1 {
+  component "MQTT Broker (Mosquitto)\ncoolers/{id}/delta & /snapshot" as MQTT
+  component "FastAPI Inventory Backend\n& Store Web Dashboard" as API
+  MQTT -right-> API : JSON Lane Deltas (-1 / +4)
+}
+
+ESP32 -down-> MQTT : Wi-Fi 2.4 GHz (TLS / TCP)
+
+@enduml

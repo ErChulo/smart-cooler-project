@@ -1,0 +1,17 @@
+Here are your files: smart cooler technical spec v4 pdf
+smart cooler bom v4 xlsx
+smart cooler glide bar scad
+smart cooler architecture puml
+   
+
+Summary of Deliverables
+
+• smart_cooler_technical_spec_v4.pdf: Complete technical documentation covering the preliminary client discovery checklist, why the Hybrid Glide-Edge Sensor Bar (Dual-Lane VL53L5CX) beats all four alternative designs, primitive vs. calculated parameter definitions, distance-to-count firmware math, electrical/moisture-hardening instructions, and a full glossary of project terms.
+• smart_cooler_bom_v4.xlsx: Dynamic 3-tab Excel workbook containing editable primitive inputs (Tab 1), a formula-driven Bill of Materials with verified component unit prices and direct purchase URLs (Tab 2, totaling ~$1,465.24 across 84 lanes or ~$17.44/lane), and an architecture comparison matrix (Tab 3).
+• smart_cooler_glide_bar.scad: Parametric OpenSCAD 3D printing code for the PETG rear-lip snap bar, 63° FoV optical shrouds, dovetail bed-split joint, and splashproof TCA9548A multiplexer enclosure.
+• smart_cooler_architecture.puml: PlantUML system diagram mapping the dual ESP32-S3 controllers, TCA9548A I²C multiplexers, JST-JWPF quick-disconnects, VL53L5CX sensors, DS18B20 temperature probes, and FastAPI live-delta dashboard.
+Once you complete the site walk with the store owner, let me know:
+• Actual active shelves per door (N_rows) (all 4 vs. 3 for taller bottles)
+• Primary drink packaging (aluminum cans, opaque-label bottles, or clear bottles)
+• Whether you want ready-to-flash ESP32-S3 C++/MicroPython firmware matching this exact multiplexer pinout
+

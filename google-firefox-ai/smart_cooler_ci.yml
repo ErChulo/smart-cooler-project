@@ -1,0 +1,99 @@
+name: Smart Cooler CAD & Firmware CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  validate-openscad:
+    name: Validate & Render OpenSCAD Parts
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install OpenSCAD and ImageMagick
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y openscad xvfb
+
+      - name: Verify OpenSCAD syntax & export STL/PNG artifacts
+        run: |
+          mkdir -p build/cad
+          SCAD_FILE=$(find . -name "*.scad" | head -n 1)
+          if [ -z "$SCAD_FILE" ]; then
+            echo "No .scad file found in repository."
+            exit 1
+          fi
+          echo "Compiling $SCAD_FILE..."
+          openscad -o build/cad/glide_bar_assembly.stl "$SCAD_FILE"
+          xvfb-run -a openscad --imgsize=1200,900 --projection=perspective -o build/cad/preview.png "$SCAD_FILE"
+
+      - name: Upload CAD Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: smart-cooler-cad-stls
+          path: build/cad/
+
+  validate-plantuml:
+    name: Validate & Render PlantUML Architecture
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install PlantUML & Graphviz
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y plantuml graphviz
+
+      - name: Render Architecture Diagrams
+        run: |
+          mkdir -p build/uml
+          PUML_FILE=$(find . -name "*.puml" | head -n 1)
+          if [ -n "$PUML_FILE" ]; then
+            plantuml -tpng "$PUML_FILE" -o "$PWD/build/uml"
+            plantuml -tsvg "$PUML_FILE" -o "$PWD/build/uml"
+          else
+            echo "No .puml file found; skipping."
+          fi
+
+      - name: Upload UML Diagrams
+        uses: actions/upload-artifact@v4
+        with:
+          name: smart-cooler-uml-diagrams
+          path: build/uml/
+
+  compile-esp32-firmware:
+    name: Compile ESP32-S3 Firmware (Arduino CLI)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Arduino CLI & ESP32 Core
+        uses: arduino/setup-arduino-cli@v2
+
+      - name: Install ESP32 Board Package & Libraries
+        run: |
+          arduino-cli config init
+          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32
+          arduino-cli lib install "SparkFun VL53L5CX Arduino Library"
+          arduino-cli lib install "OneWire"
+          arduino-cli lib install "DallasTemperature"
+          arduino-cli lib install "ArduinoJson"
+          arduino-cli lib install "PubSubClient"
+
+      - name: Compile Firmware Sketch
+        run: |
+          INO_FILE=$(find . -name "*.ino" | head -n 1)
+          if [ -z "$INO_FILE" ]; then
+            echo "No .ino file found in repository."
+            exit 1
+          fi
+          SKETCH_DIR=$(dirname "$INO_FILE")
+          arduino-cli compile --fqbn esp32:esp32:esp32s3 "$SKETCH_DIR"
