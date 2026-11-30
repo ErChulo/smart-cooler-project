@@ -1,6 +1,6 @@
 # Smart cooler: design study
 
-This study compares three ways to count drinks in a Vortex VA-3GDR-B cooler. It is a planning study. It is not a build specification.
+This study compares four ways to count drinks in a Vortex VA-3GDR-B cooler. It is a planning study. It is not a build specification.
 
 1. Read [the design study](docs/design-study.md).
 2. Open [the bill of materials](alternative_bom.xlsx). Enter the site values and supplier quotes.

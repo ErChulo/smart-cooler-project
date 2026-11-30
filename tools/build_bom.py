@@ -19,6 +19,8 @@ for row in [
     ['Tax fraction', 0, 'Enter local rate'],
     ['Shipping', 0, 'USD; enter quote'],
     ['Contingency fraction', 0.20, 'Applied to hardware subtotal'],
+    ['Instrumented glides', 4, 'Example only; count all glides'],
+    ['Max lanes per glide', 9, 'Example; used to size each glide mux'],
 ]: a.append(row)
 items = [
 # item, unit price, fixed, mobile, weight, source
@@ -36,17 +38,27 @@ items = [
 ('Print material and fasteners allowance', 45, 1, 1, 1, 'Allowance; quote required'),
 ('Manual rail, stops and locks allowance', 80, 0, 1, 0, 'Allowance; quote required'),
 ('Load platforms and overload stops allowance', 8, 0, 0, '=Inputs!B2*Inputs!B3', 'Allowance per lane; quote required'),
+('Glide bar clips and mounts, per glide', 8, 0, 0, 0, 'Planning allowance; validate fit and quote'),
+('Removable cable connection, per glide', 6, 0, 0, 0, 'Planning allowance; select cold and wet rated parts'),
 ]
 s=w.create_sheet('BOM')
-s.append(['Part / allowance','Unit USD','Fixed qty','Moving qty','Weight qty','Fixed USD','Moving USD','Weight USD','Source'])
+s.append(['Part / allowance','Unit USD','Wall qty','Moving qty','Weight qty','Wall USD','Moving USD','Weight USD','Glide qty','Glide USD','Source'])
 for i,(name,price,q1,q2,q3,link) in enumerate(items,2):
-    s.append([name,price,q1,q2,q3,f'=B{i}*C{i}',f'=B{i}*D{i}',f'=B{i}*E{i}',link])
+    if name in ('Glide bar clips and mounts, per glide', 'Removable cable connection, per glide'):
+        q4 = '=Inputs!B12'
+    elif name == 'TCA9548A mux':
+        q4 = '=Inputs!B12*ROUNDUP(Inputs!B13/8,0)'
+    elif name in ('ESP32-S3 controller', '5 V power supply', 'External enclosure and fusing allowance'):
+        q4 = '=ROUNDUP(Inputs!B12*ROUNDUP(Inputs!B13/8,0)/8,0)'
+    else:
+        q4 = q1
+    s.append([name,price,q1,q2,q3,f'=B{i}*C{i}',f'=B{i}*D{i}',f'=B{i}*E{i}',q4,f'=B{i}*I{i}',link])
 r=len(items)+2
-s.append(['Hardware subtotal',None,None,None,None,f'=SUM(F2:F{r-1})',f'=SUM(G2:G{r-1})',f'=SUM(H2:H{r-1})'])
-s.append(['Contingency on hardware',None,None,None,None,f'=F{r}*Inputs!B11',f'=G{r}*Inputs!B11',f'=H{r}*Inputs!B11'])
-s.append(['Tax on hardware',None,None,None,None,f'=F{r}*Inputs!B9',f'=G{r}*Inputs!B9',f'=H{r}*Inputs!B9'])
-s.append(['Shipping and labor',None,None,None,None,'=Inputs!B10+Inputs!B7*Inputs!B8','=Inputs!B10+Inputs!B7*Inputs!B8','=Inputs!B10+Inputs!B7*Inputs!B8'])
-s.append(['Total; incomplete until quotes entered',None,None,None,None,f'=SUM(F{r}:F{r+3})',f'=SUM(G{r}:G{r+3})',f'=SUM(H{r}:H{r+3})'])
+s.append(['Hardware subtotal',None,None,None,None,f'=SUM(F2:F{r-1})',f'=SUM(G2:G{r-1})',f'=SUM(H2:H{r-1})',None,f'=SUM(J2:J{r-1})'])
+s.append(['Contingency on hardware',None,None,None,None,f'=F{r}*Inputs!B11',f'=G{r}*Inputs!B11',f'=H{r}*Inputs!B11',None,f'=J{r}*Inputs!B11'])
+s.append(['Tax on hardware',None,None,None,None,f'=F{r}*Inputs!B9',f'=G{r}*Inputs!B9',f'=H{r}*Inputs!B9',None,f'=J{r}*Inputs!B9'])
+s.append(['Shipping and labor',None,None,None,None,'=Inputs!B10+Inputs!B7*Inputs!B8','=Inputs!B10+Inputs!B7*Inputs!B8','=Inputs!B10+Inputs!B7*Inputs!B8',None,'=Inputs!B10+Inputs!B7*Inputs!B8'])
+s.append(['Total; incomplete until quotes entered',None,None,None,None,f'=SUM(F{r}:F{r+3})',f'=SUM(G{r}:G{r+3})',f'=SUM(H{r}:H{r+3})',None,f'=SUM(J{r}:J{r+3})'])
 s.append(['WARNING: Glide price is a dated listing. Tax, labor and shipping start at zero. Enter quotes. Other prices are allowances.'])
 for sheet in w:
     sheet.freeze_panes='B2'
@@ -54,8 +66,8 @@ for sheet in w:
         cell.font=Font(bold=True,color='FFFFFF'); cell.fill=PatternFill('solid',fgColor='24536A')
     sheet.column_dimensions['A'].width=44
     for col in range(2,sheet.max_column+1): sheet.column_dimensions[get_column_letter(col)].width=19
-s.column_dimensions['I'].width=65
+s.column_dimensions['K'].width=65
 auto = DataValidation(type='decimal',operator='greaterThanOrEqual',formula1=0); auto.error='Enter a value of zero or more.'; auto.errorTitle='Invalid value'; auto.showErrorMessage=True
-a.add_data_validation(auto); auto.add('B2:B11')
+a.add_data_validation(auto); auto.add('B2:B13')
 w.calculation.fullCalcOnLoad=True
 w.save('alternative_bom.xlsx')
