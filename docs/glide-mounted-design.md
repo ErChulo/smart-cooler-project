@@ -50,7 +50,7 @@ Select the sensor breakout, voltage levels, connector, cable, enclosure, fuse an
 | Visibility | Back-wall parts can be hidden behind stock | Bar and cable can be visible when stock is low | Rail can be visible | Platforms can be hidden but change shelf height |
 | Main risk | Safe mounting and alignment | Rear clearance, wiring, moisture and handling | Not real-time without automatic movement | Product mass variation and mechanical contact |
 
-See `alternative_bom.xlsx` for the cost of each option. The glide-mounted option uses the same sensor count as the wall grid. It adds a planning allowance per glide for mounts and a detachable connection. The two options can need different mux quantities because the glide option puts muxes at each glide. No cost or accuracy ranking is final until quotes and tests are complete.
+See `alternative_bom.xlsx` for the cost of each option. The glide-mounted option uses the same sensor count as the wall grid. It requires a mount and a detachable connection per glide. The workbook marks their prices as quote required. The two options can need different mux quantities because the glide option puts muxes at each glide. No cost or accuracy ranking is final until quotes and tests are complete.
 
 ## Pilot and decision record
 
