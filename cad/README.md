@@ -31,3 +31,9 @@ A full 27.9-inch-wide, nine-lane glide does not fit the assumed bay width. The s
 - `"sensors"`: the cutaway with magenta symbols for one fixed sensor per lane and orange conceptual sensor bars. These symbols are not actual boards. The view does not show a designed cable route.
 
 See `../docs/source-research.md` for the manufacturer specification sheet, product photographs, source differences, and external sensor CAD resources.
+
+## Glide-mounted sensor concepts
+
+Open `glide_with_sensors.scad` to see a nine-lane glide, a mounting bar, support feet and nine sensor symbols. Open `glide_with_mount.scad` to see the same glide and mount without the sensors. Both files are standalone. Download either `.scad` file, open it in OpenSCAD, and press F5. If the model is not visible, select View > View All. The shared source is `glide_sensor_components.scad` and `dimensions.scad`; run `python tools/build_glide_standalone.py` after you change the shared source. The front is at positive Y. The yellow lens symbols face along the lanes.
+
+The glide is an envelope, not a detailed copy of the manufacturer's part. The sensor boards, bar, feet, tie slots and pitch are assumed. The feet show a possible location for a tie, but no tie, clamp or secure attachment is designed. The model does not include cables, muxes, cans or an angled shelf. It does not establish sensor visibility, rear clearance, cleaning access, fit or structural strength. Do not print or install these parts without measuring the actual glide and selected board and completing the mount design. Set `show_dimensions=false` to hide the labels. Do not export the full assembly as a mounting-part STL.
