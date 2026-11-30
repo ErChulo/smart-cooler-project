@@ -1,11 +1,11 @@
 // VA-3GDR-B layout study. Units: millimeters.
 // OUTSIDE envelope is from a product listing, not checked against Pic2 or the unit.
 // All inside measurements, partitions, shelf positions and glide fits are ASSUMED.
-// Change view to "cutaway", "interior", "shelf", or "closed"; press F5.
+// Change view to "cutaway", "interior", "shelf", "sensors", or "closed"; press F5.
 // Keep dimensions.scad in this folder. Do not use this model for construction.
 use <dimensions.scad>
 
-view = "cutaway"; // [cutaway,interior,shelf,closed]
+view = "cutaway"; // [cutaway,interior,shelf,sensors,closed]
 show_dimensions = true;
 show_cans = true;
 
@@ -92,6 +92,19 @@ module glide(cans=true) {
          translate([(lane+0.5)*glide_pitch,glide_depth-can_d*(n+0.5),glide_floor]) cylinder(d=can_d,h=can_h,$fn=32);
 }
 
+// Concept symbols only: not an actual PCB, mount, cable route, or field of view.
+module fixed_sensor_concept() {
+    for (b=[0:bays-1], l=[0:levels-1]) {
+      gx=bay_x(b)+(bay_w-glide_width)/2;
+      for (lane=[0:glide_lanes-1])
+        color("magenta") translate([gx+(lane+0.5)*glide_pitch-10,back_wall+2,shelf_z(l)+shelf_thickness+25]) cube([20,6,20]);
+      // An indicative local bar; the wiring route is not designed.
+      color("orange") translate([gx,back_wall+1,shelf_z(l)+shelf_thickness+18]) cube([glide_width,3,3]);
+    }
+    color("black") translate([wall+10,outer_d+20,outer_h-top_zone+45]) rotate([90,0,0]) linear_extrude(height=1)
+      text("MAGENTA: assumed sensor symbols; ORANGE: conceptual bar",size=21);
+}
+
 module door_visuals() {
     for (b=[0:bays-1]) {
       color([0.35,0.7,0.8,0.18]) translate([bay_x(b),outer_d-5,bottom_zone]) cube([bay_w,4,inside_h]);
@@ -123,12 +136,13 @@ module shelf_view() {
     }
 }
 
-assert(view=="cutaway" || view=="interior" || view=="shelf" || view=="closed", "Invalid view");
+assert(view=="cutaway" || view=="interior" || view=="shelf" || view=="sensors" || view=="closed", "Invalid view");
 if(view=="shelf") shelf_view();
 else {
     if(view!="interior") cabinet_shell();
     shelves_and_partitions();
     if(view=="closed") door_visuals();
+    if(view=="sensors") fixed_sensor_concept();
     if(show_dimensions) {
         if(view=="interior") interior_dimensions(); else exterior_dimensions();
     }

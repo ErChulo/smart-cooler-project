@@ -13,7 +13,7 @@ for row in [
     ['Lanes per level M', 9, 'Example only; total across cabinet'],
     ['Door switches', 3, 'Model has 3 doors'],
     ['Glide packs of 6', 2, 'Example: one 9-lane glide per level'],
-    ['Glide pack price', 0, 'USD; enter quote; 0 is not free'],
+    ['Glide pack price', 199.99, 'USD/6-pack; source 2026-11-30; verify'],
     ['Labor hours', 0, 'Enter quote; excluded until set'],
     ['Labor rate', 0, 'USD/hour; excluded until set'],
     ['Tax fraction', 0, 'Enter local rate'],
@@ -47,7 +47,7 @@ s.append(['Contingency on hardware',None,None,None,None,f'=F{r}*Inputs!B11',f'=G
 s.append(['Tax on hardware',None,None,None,None,f'=F{r}*Inputs!B9',f'=G{r}*Inputs!B9',f'=H{r}*Inputs!B9'])
 s.append(['Shipping and labor',None,None,None,None,'=Inputs!B10+Inputs!B7*Inputs!B8','=Inputs!B10+Inputs!B7*Inputs!B8','=Inputs!B10+Inputs!B7*Inputs!B8'])
 s.append(['Total; incomplete until quotes entered',None,None,None,None,f'=SUM(F{r}:F{r+3})',f'=SUM(G{r}:G{r+3})',f'=SUM(H{r}:H{r+3})'])
-s.append(['WARNING: Glide, tax, labor and shipping start at zero. Enter quotes. Prices are planning allowances, not offers.'])
+s.append(['WARNING: Glide price is a dated listing. Tax, labor and shipping start at zero. Enter quotes. Other prices are allowances.'])
 for sheet in w:
     sheet.freeze_panes='B2'
     for cell in sheet[1]:
